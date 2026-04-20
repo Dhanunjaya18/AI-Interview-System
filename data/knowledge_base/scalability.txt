@@ -1,0 +1,118 @@
+SYSTEM DESIGN KNOWLEDGE BASE: SCALABILITY AND DISTRIBUTED SYSTEMS
+=================================================================
+
+## Horizontal vs Vertical Scaling
+
+Vertical scaling (scaling up) means adding more CPU, RAM, or storage to a single machine. It has hard limits — there's a maximum size of a single machine — and creates a single point of failure. It's simpler to implement initially but doesn't scale indefinitely.
+
+Horizontal scaling (scaling out) means adding more machines to distribute the load. It requires applications to be stateless so requests can be routed to any node. Key techniques include load balancers (Round Robin, Least Connections, IP Hash), consistent hashing for cache and storage distribution, and auto-scaling groups that spin up/down instances based on demand.
+
+The key principle: design your services to be stateless from day one. Store state in external systems (Redis, databases) rather than in application memory.
+
+## Load Balancers
+
+A load balancer distributes traffic across backend servers. Types:
+- Layer 4 (TCP/UDP): Routes based on IP/port only, very fast, but no content awareness
+- Layer 7 (HTTP/HTTPS): Can route based on URL path, headers, cookies — more flexible
+
+Load balancing algorithms:
+- Round Robin: Each server gets requests in turn. Simple, works when servers are equal.
+- Weighted Round Robin: Servers with more capacity get proportionally more requests.
+- Least Connections: Route to server with fewest active connections.
+- IP Hash: Same client IP always goes to same server (session affinity).
+
+Load balancers themselves can be single points of failure — use active-passive or active-active HA setups with virtual IPs.
+
+## CAP Theorem
+
+In a distributed system, you can guarantee only 2 of 3 properties:
+- Consistency (C): All nodes see the same data at the same time
+- Availability (A): Every request receives a response (not guaranteed to be the most recent data)
+- Partition Tolerance (P): System continues operating despite network partitions
+
+Since network partitions are unavoidable in distributed systems, you must choose between CP (sacrifice availability) or AP (sacrifice consistency) when a partition occurs.
+
+Examples:
+- CP systems: HBase, Zookeeper, MongoDB (with majority writes)
+- AP systems: Cassandra, CouchDB, DynamoDB (with eventual consistency)
+- CA systems: Traditional single-node RDBMS (not partition tolerant)
+
+## Consistent Hashing
+
+Used to distribute data across nodes in a way that minimizes key redistribution when nodes are added or removed.
+
+How it works:
+1. Hash the node identifiers to positions on a ring (0 to 2^32)
+2. Hash each key to a position on the same ring
+3. Each key is assigned to the first node clockwise from its position
+4. When a node is added/removed, only the keys between that node and its predecessor are affected
+
+Virtual nodes (vnodes): Each physical node gets multiple positions on the ring (e.g., 150 vnodes per node). This improves load distribution and handles heterogeneous hardware.
+
+Used in: Amazon DynamoDB, Apache Cassandra, Redis Cluster.
+
+## Replication Strategies
+
+Master-Slave (Primary-Replica):
+- Writes go to master only
+- Reads can be distributed across replicas
+- Replication can be synchronous (strong consistency, more latency) or asynchronous (eventual consistency, lower latency)
+- On master failure, manual or automatic failover to a replica
+
+Master-Master (Multi-Primary):
+- Writes can go to any master
+- Masters sync with each other
+- Risk of write conflicts — need conflict resolution strategy
+- More complex but higher write availability
+
+Quorum-based replication (used in DynamoDB, Cassandra):
+- N = total replicas, W = writes required, R = reads required
+- If W + R > N, you get strong consistency
+- Common: N=3, W=2, R=2 — can tolerate 1 node failure
+
+## Sharding (Horizontal Partitioning)
+
+Sharding splits a large dataset across multiple database nodes (shards).
+
+Sharding strategies:
+- Range-based: Shard by key range (e.g., users A-M on shard 1, N-Z on shard 2). Risk of hot spots if data is skewed.
+- Hash-based: Shard by hash(key) % num_shards. Even distribution but range queries require scatter-gather.
+- Directory-based: A lookup service maps keys to shards. Flexible but the directory can become a bottleneck.
+
+Challenges:
+- Cross-shard joins require application-level scatter-gather
+- Rebalancing shards when adding nodes is expensive
+- Transactions across shards require distributed transaction protocols (2PC or Saga)
+
+Consistent hashing solves the rebalancing problem.
+
+## Event-Driven Architecture
+
+Decouples producers and consumers through message queues or event streams.
+
+Benefits:
+- Loose coupling — services don't need to know about each other
+- Resilience — if a consumer is down, messages queue up and are processed later
+- Scalability — consumers can scale independently
+
+Message delivery semantics:
+- At-most-once: Message may be lost but never duplicated. Fastest but unreliable.
+- At-least-once: Message is never lost but may be duplicated. Consumer must be idempotent.
+- Exactly-once: Message is processed exactly once. Requires coordination (transactions or idempotency keys).
+
+Key systems: Apache Kafka, AWS SQS/SNS, RabbitMQ, Google Pub/Sub.
+
+## Service Mesh and Microservices Communication
+
+Synchronous (request-response):
+- REST over HTTP/HTTPS: Simple, widely supported, human-readable
+- gRPC: Binary protocol (Protocol Buffers), lower latency, built-in streaming, strong typing
+- GraphQL: Client specifies exactly what data it needs, reduces over-fetching
+
+Asynchronous (message-passing):
+- Better for long-running tasks, decoupling, fan-out patterns
+- Fire-and-forget or callback/webhook patterns
+
+Service discovery: Services register themselves with a registry (Consul, etcd, Kubernetes DNS). Load balancer queries registry to find healthy instances.
+
+Circuit Breaker pattern: Prevent cascade failures. After N failures to a service, the circuit "opens" and requests fail fast for a cooldown period before retrying. States: Closed (normal) → Open (failing fast) → Half-Open (testing recovery).

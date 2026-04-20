@@ -1,0 +1,172 @@
+SYSTEM DESIGN KNOWLEDGE BASE: API DESIGN AND COMMUNICATION PROTOCOLS
+======================================================================
+
+## RESTful API Design Principles
+
+REST (Representational State Transfer) is an architectural style, not a protocol.
+
+Core constraints:
+1. Stateless: Each request contains all information needed to process it. No server-side session state.
+2. Client-Server: Clear separation of concerns between UI and data storage.
+3. Cacheable: Responses must define themselves as cacheable or not.
+4. Uniform Interface: Consistent resource naming, HTTP verbs, response formats.
+5. Layered System: Client doesn't know if it's talking directly to the server or a proxy/load balancer.
+
+HTTP verb semantics:
+- GET: Read resource. Idempotent, cacheable, no request body.
+- POST: Create resource or trigger action. Not idempotent.
+- PUT: Replace entire resource. Idempotent.
+- PATCH: Partial update. Not necessarily idempotent.
+- DELETE: Remove resource. Idempotent.
+
+Resource naming conventions:
+- Use nouns, not verbs: /users/{id}, not /getUser/{id}
+- Use plural nouns: /users, /orders
+- Nested resources for relationships: /users/{userId}/orders/{orderId}
+- Keep URLs lowercase and use hyphens: /user-profiles, not /UserProfiles
+
+Status code usage:
+- 200 OK: Successful GET, PUT, PATCH
+- 201 Created: Successful POST (include Location header)
+- 204 No Content: Successful DELETE
+- 400 Bad Request: Client-side validation error
+- 401 Unauthorized: Missing or invalid authentication
+- 403 Forbidden: Authenticated but not authorized
+- 404 Not Found: Resource doesn't exist
+- 409 Conflict: State conflict (e.g., duplicate)
+- 422 Unprocessable Entity: Validation errors on input
+- 429 Too Many Requests: Rate limit exceeded
+- 500 Internal Server Error: Server-side error
+- 503 Service Unavailable: Temporary overload or maintenance
+
+## API Versioning Strategies
+
+URL versioning (most common): /api/v1/users, /api/v2/users
+- Explicit, easy to understand, caching works well
+- Creates parallel codepaths that must be maintained
+
+Header versioning: Accept: application/vnd.myapi.v1+json
+- Clean URLs, but harder to test with a browser
+
+Query parameter: /api/users?version=1
+- Flexible but clutters query params
+
+API versioning best practices:
+- Never break existing clients without a deprecation period
+- Deprecate endpoints by returning a Deprecation header
+- Support at least N-1 versions simultaneously
+- Document migration paths between versions
+
+## GraphQL
+
+Allows clients to request exactly the data they need — no more, no less.
+
+Advantages over REST:
+- Eliminates over-fetching (getting more data than needed)
+- Eliminates under-fetching / N+1 problem (fetching too little, requiring multiple requests)
+- Single endpoint with strongly typed schema
+- Introspection: clients can query the schema itself
+- Subscriptions for real-time data
+
+Disadvantages:
+- Caching is harder (queries are all POST requests)
+- N+1 problem in server-side resolvers — use DataLoader for batching
+- Rate limiting is more complex (cost-based limiting by query complexity)
+- Overhead of schema management
+
+## gRPC
+
+High-performance RPC framework using Protocol Buffers (binary serialization).
+
+Advantages:
+- ~7x smaller payload vs JSON, ~5x faster serialization
+- Strongly typed contracts via .proto files
+- Built-in code generation for multiple languages
+- Streaming support: unary, server-streaming, client-streaming, bidirectional
+- HTTP/2 multiplexing: multiple streams over one connection
+
+Disadvantages:
+- Not human-readable (binary format)
+- Limited browser support (requires gRPC-Web proxy)
+- Steeper learning curve than REST
+
+Use cases: Internal microservice communication, mobile clients where bandwidth matters, streaming use cases.
+
+## Pagination Strategies
+
+Offset pagination:
+- /api/users?page=2&per_page=20
+- Simple to implement and understand
+- Fails with concurrent insertions (records shift, causing duplicates or skips)
+- O(offset + limit) — slow for large offsets (DB must read and discard rows)
+
+Cursor-based (Keyset) pagination:
+- /api/users?cursor=eyJ1c2VyX2lkIjoxMDB9&limit=20
+- Cursor encodes the position (e.g., last seen ID or timestamp)
+- O(log N) — uses index directly, no offset overhead
+- Consistent even with concurrent insertions
+- Cannot jump to arbitrary pages
+
+Seek method: ORDER BY id WHERE id > :last_id LIMIT 20
+- Equivalent to cursor pagination with ID as cursor
+- Fast and consistent
+
+## Rate Limiting
+
+Protects against abuse and ensures fair usage.
+
+Algorithms:
+- Fixed Window Counter: Count requests per time window (e.g., 100 req/minute). Simple but allows bursts at window boundaries (double the limit).
+- Sliding Window Log: Record timestamp of each request. Count requests in the last N seconds. Accurate but memory-intensive.
+- Sliding Window Counter: Combine fixed windows with a weighted estimate of the sliding window. Good balance of accuracy and efficiency.
+- Token Bucket: Bucket refills at a constant rate. Requests consume tokens. Allows bursts up to bucket size. Smooth but allows short bursts.
+- Leaky Bucket: Requests fill a queue; processed at a constant rate. Ensures uniform output rate. Good for protecting downstream services.
+
+HTTP headers for rate limit communication:
+- X-RateLimit-Limit: Total requests allowed per window
+- X-RateLimit-Remaining: Requests remaining in current window
+- X-RateLimit-Reset: Unix timestamp when the window resets
+- Retry-After: Seconds to wait before retrying (on 429 response)
+
+## WebSocket and Real-Time Communication
+
+WebSocket: Full-duplex, persistent TCP connection between client and server.
+- Established via HTTP upgrade handshake
+- Low overhead after connection (no HTTP headers per message)
+- Best for: chat, live dashboards, multiplayer games, collaborative editing
+
+Server-Sent Events (SSE): One-way push from server to client over HTTP.
+- Simpler than WebSockets (uses regular HTTP)
+- Automatic reconnection built in
+- Best for: live feeds, notifications, score updates
+
+Long Polling: Client makes request, server holds it open until there's data.
+- Works everywhere (no special protocol)
+- Higher latency, more overhead than WebSocket
+- Legacy fallback when WebSockets are unavailable
+
+WebSocket at scale:
+- Each WebSocket connection holds a socket on the server
+- A single server can handle ~50K-100K concurrent connections
+- Use a message broker (Redis Pub/Sub, Kafka) to fan out messages across WebSocket servers
+- Session affinity needed if state is stored on the WebSocket server; or keep connections stateless
+
+## API Gateway Pattern
+
+An API Gateway is the single entry point for all client requests.
+
+Responsibilities:
+- SSL termination
+- Authentication and authorization
+- Rate limiting
+- Request routing to appropriate microservices
+- Request/response transformation
+- Protocol translation (REST to gRPC)
+- Circuit breaking
+- Observability: logging, tracing, metrics
+
+Benefits: Decouples clients from service topology; centralizes cross-cutting concerns.
+
+Drawbacks: Single point of failure (mitigated by deploying multiple instances + load balancer); potential bottleneck; adds latency.
+
+Examples: Kong, AWS API Gateway, nginx, Envoy, Traefik.

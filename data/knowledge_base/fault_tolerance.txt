@@ -1,0 +1,146 @@
+SYSTEM DESIGN KNOWLEDGE BASE: FAULT TOLERANCE AND RELIABILITY
+==============================================================
+
+## Reliability Fundamentals
+
+Key reliability metrics:
+- Availability: Percentage of time the system is operational. 99.9% = 8.76 hours downtime/year. 99.99% = 52.6 minutes/year. 99.999% = 5.26 minutes/year.
+- MTTR (Mean Time To Recovery): Average time to restore service after failure.
+- MTBF (Mean Time Between Failures): Average time between failures. Higher is better.
+- RTO (Recovery Time Objective): Maximum acceptable time to restore service after disaster.
+- RPO (Recovery Point Objective): Maximum acceptable data loss measured in time (e.g., "we can tolerate losing 1 hour of data").
+
+Availability calculation for dependent components:
+- Series (both must be up): A1 × A2. Two 99.9% components = 99.8% availability.
+- Parallel (either can serve): 1 - (1-A1)(1-A2). Two 99.9% components = 99.9999% availability.
+
+This is why redundancy dramatically improves availability.
+
+## Failure Modes
+
+Hardware failures: Disk failures (expected ~1-5% per year at scale), network card failures, power supply failures, entire rack/datacenter failures.
+
+Software failures: Memory leaks, deadlocks, resource exhaustion, cascading failures, configuration errors.
+
+Human errors: Misconfiguration, accidental data deletion, bad deployments. #1 cause of outages at major companies.
+
+Network partitions: Nodes cannot communicate. The system must handle split-brain scenarios.
+
+Dependency failures: Third-party API timeouts, database unavailability, downstream service crashes.
+
+## Redundancy Strategies
+
+Active-Passive (Primary-Standby): One active instance handles traffic; standby waits on hot standby. On failure, standby activates. Failover takes seconds to minutes. No wasted resources but capacity is halved.
+
+Active-Active: Multiple instances all handle traffic. Load balanced across all. On failure, remaining instances absorb load. Immediate failover with no wasted capacity. More complex to manage state consistency.
+
+N+1 redundancy: Deploy N instances needed for normal load + 1 extra. Handles one failure without degradation.
+
+Geographic redundancy (Multi-region): Data and services replicated across geographic regions. Protects against regional outages, natural disasters. Higher cost and complexity. Data replication adds latency.
+
+## Circuit Breaker Pattern
+
+Prevents cascade failures when a downstream service is unavailable.
+
+States:
+- Closed (normal): Requests pass through. Count failures.
+- Open (failing): After threshold failures, block all requests immediately. Return cached response or error.
+- Half-Open (testing): After timeout, allow one test request. If it succeeds, close the circuit. If it fails, reopen.
+
+Parameters to tune:
+- Failure threshold: e.g., 5 failures in 10 seconds
+- Timeout duration: e.g., 30 seconds in Open state
+- Success threshold in Half-Open: e.g., 3 consecutive successes to close
+
+Libraries: Hystrix (Java), Polly (.NET), resilience4j (Java), pybreaker (Python).
+
+## Retry Logic and Backoff
+
+Naive retry: Immediately retry on failure. Can make overloaded services worse (thundering herd).
+
+Exponential backoff: Wait 1s, 2s, 4s, 8s... between retries. Gives the failing service time to recover.
+
+Exponential backoff with jitter: Add random jitter to spread retry load across time.
+- Full jitter: sleep = random(0, base × 2^attempt)
+- Equal jitter: sleep = base × 2^(attempt-1) + random(0, base × 2^(attempt-1))
+
+Retry budget: Limit total retries system-wide to avoid amplifying load. If 10% of requests are retrying, you've increased load by 10%.
+
+Non-retryable errors: Don't retry on 400 (client error), 404 (not found), 401/403 (auth errors). Only retry on 429 (rate limit) and 5xx (server errors).
+
+Idempotency for safe retries: Operations that can be safely retried without duplicate effects. GET requests are naturally idempotent. POST requests need idempotency keys to be safe to retry.
+
+## Bulkhead Pattern
+
+Isolate different parts of the system to contain failures.
+
+Thread pool bulkheads: Each service has its own thread pool. If service A is slow and its thread pool fills up, it doesn't exhaust threads for service B.
+
+Connection pool bulkheads: Separate connection pools for critical vs non-critical database operations.
+
+Named: Inspired by ship bulkheads that prevent water from flooding the entire vessel.
+
+## Timeout Management
+
+Always set timeouts on network calls. Never block indefinitely.
+
+Timeout types:
+- Connection timeout: Time to establish a TCP connection. Short (1-5s). Indicates host is unreachable.
+- Read/Write timeout: Time to read/write data after connection is established. Longer (5-30s). Indicates slow or hung service.
+
+Cascading timeouts: If service A calls B which calls C, set A→B timeout > B→C timeout. Ensures inner services fail before outer ones give up, allowing proper error propagation.
+
+Context propagation (Go, Python asyncio): Propagate timeouts/deadlines through the call chain. If the outer request times out, inner requests are cancelled automatically.
+
+## Health Checks
+
+Liveness probe: Is the process alive? If not, restart it. Should be very lightweight — just return 200 OK.
+
+Readiness probe: Is the service ready to handle traffic? Check database connections, cache connectivity, and dependency health. Return 503 if not ready. Used by load balancers to route traffic.
+
+Deep health checks: Verify that all subsystems work (can write to DB, can connect to cache). Run periodically; not on every request.
+
+## Graceful Degradation
+
+When dependencies fail, serve reduced functionality rather than failing completely.
+
+Examples:
+- Recommendation engine is down → Show popular items instead
+- Search service is down → Show cached search results
+- Real-time price update fails → Show last known price with timestamp
+- Comment service is slow → Return article without comments; load comments asynchronously
+
+Feature flags: Disable non-critical features at runtime without deployment. Toggle off expensive features during high load.
+
+## Data Backup and Recovery
+
+3-2-1 Backup rule: 3 copies of data, 2 different media types, 1 offsite copy.
+
+Backup types:
+- Full backup: Complete snapshot of all data. Large, slow, but simplest to restore.
+- Incremental backup: Only changes since last backup. Faster and smaller, but longer restore time.
+- Differential backup: Changes since last full backup. Balance between full and incremental.
+
+Database-specific:
+- PostgreSQL: pg_dump (logical), pg_basebackup (physical), WAL archiving for point-in-time recovery (PITR)
+- MySQL: mysqldump, Percona XtraBackup, binary log for PITR
+- MongoDB: mongodump, Atlas Backup with PITR
+
+Disaster Recovery tiers:
+- Hot standby: Active replica ready for immediate failover. Highest cost.
+- Warm standby: Running but scaled down; scale up on failover. Medium cost.
+- Cold standby: Not running; provision and restore from backup on failure. Lowest cost, highest RTO.
+
+## Monitoring and Alerting
+
+Four Golden Signals (Google SRE):
+1. Latency: Time to process a request. Track P50, P95, P99. Alert on P99 degradation.
+2. Traffic: Volume of requests. Requests/second, messages/second.
+3. Errors: Error rate. Track 4xx and 5xx separately. Alert if error rate exceeds threshold.
+4. Saturation: How full is the system? CPU%, memory%, queue depth, disk I/O.
+
+Alert on symptoms, not causes: Alert when users are affected (high error rate, high latency), not on every possible underlying cause (CPU spike). Reduces alert fatigue.
+
+SLOs (Service Level Objectives): Internal targets (e.g., 99.9% of requests < 200ms).
+SLAs (Service Level Agreements): External contracts with customers.
+Error budgets: If SLO is 99.9%, you have 0.1% budget. Track burn rate. Slow down feature work if burning budget too fast.

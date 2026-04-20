@@ -1,0 +1,44 @@
+version: "3.9"
+
+# ============================================================
+# AI System Design Interviewer — Docker Compose
+# Run with: docker compose up --build
+# ============================================================
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: ai_interview_api
+    ports:
+      - "8000:8000"
+    environment:
+      # Load from .env file on the host
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_CHAT_MODEL=${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      - OPENAI_EMBEDDING_MODEL=${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      - DATABASE_URL=sqlite+aiosqlite:///./data/interviews.db
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - FAISS_INDEX_PATH=data/faiss_index
+      - KNOWLEDGE_BASE_DIR=data/knowledge_base
+    volumes:
+      # Persist FAISS index, SQLite DB, and logs across container restarts
+      - interview_data:/app/data
+      - interview_logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s   # Allow time for FAISS index build on first start
+
+volumes:
+  interview_data:
+    driver: local
+  interview_logs:
+    driver: local

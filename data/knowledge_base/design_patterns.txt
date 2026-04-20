@@ -1,0 +1,168 @@
+SYSTEM DESIGN KNOWLEDGE BASE: DESIGN PATTERNS AND ARCHITECTURE
+================================================================
+
+## Microservices Architecture
+
+Microservices decompose an application into small, independently deployable services, each owning its data and business logic.
+
+Benefits:
+- Independent deployment and scaling per service
+- Technology heterogeneity (each service can use the best language/DB)
+- Fault isolation (one service crashing doesn't take down others)
+- Smaller codebases are easier for teams to understand and maintain
+
+Challenges:
+- Network latency between services (previously in-process calls become HTTP/gRPC)
+- Distributed transactions are hard (no single ACID transaction across services)
+- Operational complexity: service discovery, distributed tracing, CI/CD for many services
+- Data consistency without shared databases (eventual consistency required)
+
+Conway's Law: System architecture tends to mirror the organization's communication structure. Build your service boundaries around team boundaries.
+
+## CQRS (Command Query Responsibility Segregation)
+
+Separate the read model and write model.
+
+- Commands (writes): Validate, apply business logic, persist to write store. Returns acknowledgment, not data.
+- Queries (reads): Read from a denormalized, optimized read store. No business logic.
+
+Benefits:
+- Write store optimized for consistency (normalized, ACID)
+- Read store optimized for query patterns (denormalized, indexed)
+- Read and write sides can scale independently
+- Enables event sourcing
+
+Drawbacks: Eventual consistency between write and read stores. Increased complexity.
+
+## Event Sourcing
+
+Store the state of a system as a sequence of events, rather than the current state.
+
+Instead of: UPDATE accounts SET balance = 1000 WHERE id = 123
+Store: Event { type: "MoneyDeposited", accountId: 123, amount: 500, timestamp: ... }
+
+Benefits:
+- Complete audit trail of all state changes
+- Rebuild any state by replaying events
+- Temporal queries ("what was the balance at 3pm yesterday?")
+- Natural fit with event-driven architectures
+
+Challenges:
+- Querying current state requires replaying events or maintaining a read model (CQRS)
+- Event schema evolution is complex
+- Eventually consistent reads
+
+## Saga Pattern
+
+Manage distributed transactions across microservices without a 2-phase commit (2PC).
+
+Choreography-based Saga: Services communicate via events. Each service listens for events and publishes new events. No central coordinator.
+- Pro: Simple, loosely coupled
+- Con: Hard to visualize overall flow; potential for cyclic dependencies
+
+Orchestration-based Saga: A central orchestrator tells each service what to do and handles compensating transactions on failure.
+- Pro: Easier to understand the flow; central place for error handling
+- Con: Orchestrator can become a bottleneck; another service to manage
+
+Compensating transactions: Define a rollback action for each step. If step N fails, execute compensating transactions for steps 1 through N-1 in reverse order.
+
+Example (Order placement):
+1. Reserve inventory → 2. Process payment → 3. Notify fulfillment
+Compensating: Release inventory ← Refund payment ← Cancel fulfillment order
+
+## Message Queue Patterns
+
+Dead Letter Queue (DLQ): Messages that fail processing after N retries are moved to a DLQ for investigation. Prevents poison pill messages from blocking the queue.
+
+Fan-out pattern: One message published to an exchange is delivered to multiple queues/consumers. Used for notifications, cache invalidation, audit logging.
+
+Priority queue: Messages have priority levels. High-priority messages are consumed first. Used for critical alerts, premium user requests.
+
+Work queue (competing consumers): Multiple consumers read from one queue. Messages are distributed round-robin. Used to scale out processing horizontally.
+
+Request-Reply over message queue: Producer sends to request queue, includes a reply-to queue address. Consumer processes and sends response to reply-to queue. Asynchronous RPC pattern.
+
+## Two-Phase Commit (2PC)
+
+Protocol for atomic distributed transactions.
+
+Phase 1 (Prepare): Coordinator asks all participants: "Can you commit?" Each participant locks its resources, writes to WAL, and responds Yes/No.
+
+Phase 2 (Commit/Abort): If all participants said Yes, coordinator sends Commit. If any said No, coordinator sends Abort.
+
+Problems:
+- Blocking protocol: If coordinator crashes in phase 1, participants hold locks indefinitely.
+- Single point of failure: Coordinator failure requires timeout and manual intervention.
+- Performance: All participants must lock resources during voting.
+
+Modern alternative: Use Saga pattern + idempotent operations for eventual consistency.
+
+## Consistent Hashing (Deep Dive)
+
+A technique for distributing keys across nodes that minimizes key remapping when nodes are added/removed.
+
+Mathematical foundation:
+- Both nodes and keys are hashed to points on a 360° ring (0 to 2^32-1)
+- Each key is assigned to the first node encountered clockwise
+- Adding a node takes ~K/n keys from the next clockwise node (where K=total keys, n=total nodes)
+- Removing a node transfers its keys to the next clockwise node
+
+Virtual nodes solve load imbalance:
+- A node with 2x the capacity gets 2x the virtual nodes
+- Even distribution even with heterogeneous hardware
+
+Implementations: libketama (consistent hash library), Amazon DynamoDB, Apache Cassandra, Redis Cluster (uses hash slots, a variant).
+
+## Back-Pressure and Flow Control
+
+When a consumer can't keep up with a producer, you need back-pressure.
+
+Approaches:
+1. Bounded queues: Queue has max size; producer blocks or drops when queue is full.
+2. Pull model: Consumer requests data at its own pace (Kafka consumer pulls).
+3. Rate limiting: Producer limits its output rate based on consumer feedback.
+4. Load shedding: Drop excess requests rather than queuing them indefinitely.
+
+The Reactive Manifesto defines back-pressure as a key property of reactive systems.
+
+## Service Discovery
+
+Services need to find each other's network addresses, which change as instances scale up/down.
+
+Client-side discovery: Service queries a registry, selects an instance, makes request directly. Client implements load balancing logic. Examples: Netflix Eureka + Ribbon.
+
+Server-side discovery: Load balancer queries registry and routes requests. Client just talks to load balancer. Simpler client. Examples: AWS ALB + ECS, Kubernetes Services.
+
+Health-check integration: Registry marks instances as unhealthy when health checks fail. Load balancer removes unhealthy instances from rotation.
+
+DNS-based discovery: Services registered as DNS SRV records. Simple but DNS caching can cause stale endpoints.
+
+## Idempotency
+
+An operation is idempotent if applying it multiple times has the same effect as applying it once.
+
+Naturally idempotent: GET, PUT, DELETE (HTTP verbs).
+Not naturally idempotent: POST (creates a new resource each time).
+
+Making operations idempotent:
+1. Idempotency key: Client generates a unique key per operation. Server stores key + result. On retry, return stored result without re-executing.
+2. Optimistic locking: Include version number. Server rejects if version has changed.
+3. Conditional writes: Only write if current state matches expected state (check-and-set).
+
+Idempotency key storage: Redis (short TTL, fast) or database. Key format: client-generated UUID or hash of request parameters.
+
+## Bloom Filter
+
+Probabilistic data structure for membership testing. Answers: "Is element X definitely not in the set?" or "Is element X probably in the set?"
+
+Space-efficient: Uses far less memory than storing all elements (a set of 1 billion URLs in a Bloom filter takes ~1.2GB at 1% false positive rate, vs storing the URLs themselves).
+
+False positives possible: "Probably yes" can be wrong. False negatives impossible: "Definitely no" is always correct.
+
+Uses in system design:
+- Web crawler: Check if URL has been crawled before (before hitting DB)
+- Distributed cache: Check if a key might exist before querying slow storage
+- Database: Avoid disk reads for non-existent keys (used in LSM-tree storage engines)
+- Spam detection: Check if email/IP is on blocklist
+
+Parameters: Number of bits (m), number of hash functions (k), expected elements (n). Optimal k = (m/n) * ln(2).

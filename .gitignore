@@ -1,0 +1,8 @@
+venv/
+venv311/
+__pycache__/
+*.pyc
+.env
+data/faiss_index
+data/*.pkl
+logs/

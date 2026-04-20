@@ -1,0 +1,136 @@
+SYSTEM DESIGN KNOWLEDGE BASE: DATABASE DESIGN AND STORAGE
+==========================================================
+
+## SQL vs NoSQL: Choosing the Right Database
+
+SQL (Relational) databases:
+- Strong ACID guarantees (Atomicity, Consistency, Isolation, Durability)
+- Structured data with predefined schemas
+- Complex joins and aggregate queries
+- Vertical scaling primarily; limited horizontal scaling
+- Best for: financial transactions, user accounts, inventory with referential integrity
+- Examples: PostgreSQL, MySQL, Amazon Aurora
+
+NoSQL databases — various types:
+1. Key-Value stores: O(1) lookups by key. No complex queries. Best for: sessions, caching, user preferences. Examples: Redis, DynamoDB.
+2. Document stores: JSON-like documents, flexible schema, nested data. Best for: product catalogs, user profiles, content management. Examples: MongoDB, CouchDB.
+3. Column-family stores: Wide rows, optimized for time-series and write-heavy workloads. Best for: IoT data, activity feeds, audit logs. Examples: Cassandra, HBase.
+4. Graph databases: Nodes and edges for relationship data. Best for: social networks, recommendation graphs, fraud detection. Examples: Neo4j, Amazon Neptune.
+
+## ACID Properties Explained
+
+Atomicity: A transaction is all-or-nothing. If any step fails, the entire transaction is rolled back.
+
+Consistency: A transaction brings the database from one valid state to another. All defined rules (constraints, cascades, triggers) are enforced.
+
+Isolation: Concurrent transactions execute as if they were serial. Isolation levels:
+- Read Uncommitted: Can read dirty (uncommitted) data. Fastest but least safe.
+- Read Committed: Only sees committed data. Prevents dirty reads. Default in many DBs.
+- Repeatable Read: Same query returns same results within a transaction. Prevents non-repeatable reads.
+- Serializable: Strictest level. Transactions execute as if serial. Prevents phantom reads.
+
+Durability: Once a transaction is committed, it persists even if the system crashes. Achieved through write-ahead logging (WAL).
+
+## Database Indexing
+
+An index is a data structure that improves read performance at the cost of write overhead and storage.
+
+B-Tree index: The most common. Supports equality, range queries, and sorting. Good for high-cardinality columns with frequent reads.
+
+Hash index: O(1) lookups for exact match. Does not support range queries. Best for equality-only columns.
+
+Composite index: Index on multiple columns. Follow the leftmost prefix rule — queries must include the leading columns to use the index.
+
+Covering index: Index includes all columns needed by a query, eliminating the need to access the main table (heap) at all.
+
+Partial index: Index on a subset of rows (e.g., WHERE status = 'active'). Smaller and faster for targeted queries.
+
+Index selectivity: Indexes on high-cardinality columns (e.g., user_id) are more effective than low-cardinality columns (e.g., boolean flags).
+
+Write overhead: Each index must be updated on INSERT/UPDATE/DELETE. Too many indexes slow down writes. Only index what you query.
+
+## Normalization vs Denormalization
+
+Normalization reduces data redundancy and ensures data integrity:
+- 1NF: Atomic values, no repeating groups
+- 2NF: No partial dependencies on composite keys
+- 3NF: No transitive dependencies (non-key columns depend only on the primary key)
+
+Denormalization intentionally introduces redundancy to improve read performance:
+- Store pre-computed aggregates alongside data
+- Duplicate related data to avoid joins in hot read paths
+- Accept the risk of data inconsistency in exchange for speed
+
+For OLTP (transactional) systems: Prefer normalized schemas. Write correctness is paramount.
+For OLAP (analytical) systems: Use star/snowflake schemas with denormalization. Read performance dominates.
+
+## Caching Patterns
+
+Cache-Aside (Lazy Loading):
+1. Application checks cache
+2. If miss, load from DB, store in cache, return
+3. Cache can serve stale data (use TTL to expire)
+4. Risk: Thundering herd on cold start or after cache expiration
+
+Write-Through:
+1. Every write goes to both cache and DB simultaneously
+2. Cache is always consistent with DB
+3. Write latency is higher; risk of polluting cache with infrequently read data
+
+Write-Back (Write-Behind):
+1. Writes go to cache only; DB is updated asynchronously
+2. Lowest write latency
+3. Risk of data loss if cache crashes before persistence
+
+Read-Through:
+1. Application always reads from cache
+2. Cache automatically loads from DB on miss
+3. Hides DB complexity from application
+
+Cache eviction policies:
+- LRU (Least Recently Used): Evict item not accessed for longest time. Good general-purpose policy.
+- LFU (Least Frequently Used): Evict item with lowest access frequency. Better for skewed access patterns.
+- TTL (Time To Live): Evict after fixed time, regardless of access. Good for time-sensitive data.
+- FIFO: Evict oldest item. Simple but often poor hit rate.
+
+## Database Replication and Failover
+
+Read replicas: Async copies of the primary. Route read traffic to replicas; writes go to primary. Lag between primary and replica can cause stale reads.
+
+Multi-AZ deployment: Synchronous replica in another availability zone. Automatic failover on primary failure. Zero data loss but slight write latency overhead.
+
+Failover process:
+1. Primary fails; health check detects failure
+2. Replica is promoted to primary
+3. DNS record is updated to point to new primary
+4. Application reconnects (using connection pooling, connection retry logic)
+
+Connection pooling (PgBouncer, ProxySQL): Maintain a pool of database connections to avoid the overhead of creating a new connection per query. Essential at scale.
+
+## Time-Series Databases
+
+Optimized for metrics, events, and IoT data with timestamps as the primary key.
+
+Key optimizations:
+- Data is almost always appended (monotonically increasing timestamps)
+- Old data is queried less frequently → downsample over time (raw → hourly averages → daily averages)
+- Columnar storage for compression of similar values
+- Retention policies automatically delete old data
+
+Examples: InfluxDB, TimescaleDB (PostgreSQL extension), Prometheus, Apache Druid.
+
+Partitioning by time: Partition tables by day/week/month for efficient queries on recent data and easy deletion of old partitions.
+
+## Object / Blob Storage
+
+For unstructured data: images, videos, documents, backups.
+
+Architecture:
+- Objects are immutable — you overwrite by replacing, not editing in-place
+- Each object has a globally unique key (typically bucket/path/filename.ext)
+- Objects are replicated across multiple physical locations for durability
+- Access control via IAM policies, signed URLs, or bucket policies
+
+CDN integration: Store originals in object storage (S3, GCS), serve via CDN with content-hash-based URLs for long cache TTLs. Cache-busting via content hash in URL (e.g., image-abc123.jpg) rather than query strings.
+
+Multipart upload: For large files (>100MB), upload in parallel chunks. Resumable on failure.

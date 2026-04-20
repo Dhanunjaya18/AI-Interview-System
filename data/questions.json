@@ -1,0 +1,227 @@
+[
+  {
+    "id": "sd-001",
+    "title": "Design URL Shortener",
+    "description": "Design a URL shortening service like bit.ly. The system should generate short aliases for long URLs, redirect users, handle ~100M URLs created per day, and support analytics like click counts. Discuss your approach to scalability, storage, hashing strategy, and cache design.",
+    "difficulty": "medium",
+    "category": "Web Services",
+    "hints": ["Think about the read-to-write ratio (reads >> writes)", "Consider base62 encoding for short codes", "How would you handle collisions in hash generation?"],
+    "expected_topics": ["hashing strategy (MD5/base62)", "database choice (SQL vs NoSQL)", "caching with Redis", "CDN for redirects", "rate limiting", "analytics pipeline"]
+  },
+  {
+    "id": "sd-002",
+    "title": "Design Twitter/X Feed",
+    "description": "Design a social media feed system similar to Twitter. Users can post tweets, follow others, and see a timeline of tweets from people they follow. Handle 300M daily active users, support real-time updates, and ensure the home timeline loads in under 200ms.",
+    "difficulty": "hard",
+    "category": "Social Media",
+    "hints": ["Push vs pull model for feed generation", "Consider fanout-on-write vs fanout-on-read", "How do you handle celebrity accounts with millions of followers?"],
+    "expected_topics": ["fanout on write vs read", "timeline cache", "message queue for async fanout", "NoSQL for tweets", "celebrity user special handling", "WebSocket for real-time"]
+  },
+  {
+    "id": "sd-003",
+    "title": "Design a Distributed Key-Value Store",
+    "description": "Design a distributed key-value store similar to Amazon DynamoDB. It must support get/put/delete operations, horizontal scaling, data replication across nodes, and fault tolerance. Discuss consistency models and how you handle node failures.",
+    "difficulty": "hard",
+    "category": "Distributed Systems",
+    "hints": ["Consider consistent hashing for data distribution", "What consistency guarantees do you provide (eventual vs strong)?", "How does the system handle network partitions (CAP theorem)?"],
+    "expected_topics": ["consistent hashing", "replication factor", "quorum reads/writes", "vector clocks for conflict resolution", "gossip protocol", "CAP theorem tradeoffs"]
+  },
+  {
+    "id": "sd-004",
+    "title": "Design Netflix Video Streaming",
+    "description": "Design a video streaming platform like Netflix. Handle video upload, transcoding into multiple resolutions, global content delivery, and smooth playback for 200M+ subscribers. Address storage, CDN strategy, and adaptive bitrate streaming.",
+    "difficulty": "hard",
+    "category": "Media Streaming",
+    "hints": ["Think about the difference between upload path and playback path", "How does adaptive bitrate streaming (ABR) work?", "Where do you place CDN edge nodes?"],
+    "expected_topics": ["video transcoding pipeline", "CDN edge caching", "adaptive bitrate streaming (HLS/DASH)", "blob storage for video chunks", "metadata database", "recommendation engine"]
+  },
+  {
+    "id": "sd-005",
+    "title": "Design a Distributed Rate Limiter",
+    "description": "Design a distributed rate limiter middleware for multiple API servers. Support different strategies (fixed window, sliding window, token bucket), work across a cluster, and add minimal latency (~1ms) to each request.",
+    "difficulty": "medium",
+    "category": "Infrastructure",
+    "hints": ["Where do you store the counter state?", "How do you handle race conditions in distributed environments?", "Token bucket vs leaky bucket tradeoffs?"],
+    "expected_topics": ["token bucket algorithm", "Redis as shared counter store", "Lua scripts for atomic operations", "sliding window vs fixed window", "distributed rate limit sync", "per-user vs per-IP limiting"]
+  },
+  {
+    "id": "sd-006",
+    "title": "Design WhatsApp Messaging",
+    "description": "Design a real-time messaging application like WhatsApp. Support 1-on-1 and group chats, message delivery receipts (sent/delivered/read), online presence, and handle 100B messages per day across 2B users.",
+    "difficulty": "hard",
+    "category": "Messaging",
+    "hints": ["How do you route messages to the right server?", "What happens when a recipient is offline?", "How do you implement exactly-once message delivery?"],
+    "expected_topics": ["WebSocket connections", "message queue for offline delivery", "chat service + presence service", "message ID ordering", "NoSQL for message storage", "E2E encryption"]
+  },
+  {
+    "id": "sd-007",
+    "title": "Design Google Drive",
+    "description": "Design a file storage and sync service like Google Drive. Users can upload, download, share files, sync across devices. Handle 1B users storing petabytes of data with strong consistency for file metadata.",
+    "difficulty": "hard",
+    "category": "Storage Systems",
+    "hints": ["How do you detect file changes for sync?", "Think about chunking large files for efficient upload", "How do you handle concurrent edits to the same file?"],
+    "expected_topics": ["chunked file upload", "deduplication with content hashing", "delta sync", "blob storage (S3-like)", "metadata DB with strong consistency", "conflict resolution strategy"]
+  },
+  {
+    "id": "sd-008",
+    "title": "Design Search Autocomplete",
+    "description": "Design a real-time search autocomplete system like Google Search suggestions. Return top-10 suggestions in under 100ms for any prefix. Handle 10M queries per second globally and update suggestions daily based on search trends.",
+    "difficulty": "medium",
+    "category": "Search",
+    "hints": ["What data structure is efficient for prefix search?", "How do you rank suggestions by popularity?", "How do you update the trie without downtime?"],
+    "expected_topics": ["trie data structure", "aggregation pipeline for frequency counting", "caching top-K suggestions per prefix", "sharding the trie", "periodic batch updates", "CDN caching for common prefixes"]
+  },
+  {
+    "id": "sd-009",
+    "title": "Design Uber Ride Sharing",
+    "description": "Design a ride-sharing platform like Uber. Match riders to nearby drivers in real-time, track GPS updates every 4 seconds, calculate ETAs, handle surge pricing, and process payments. Handle 5M rides per day across 10,000+ cities.",
+    "difficulty": "hard",
+    "category": "Location-Based Services",
+    "hints": ["How do you efficiently query nearby drivers?", "Think about geospatial indexing (geohash, quadtree)", "How do you handle the matching algorithm at scale?"],
+    "expected_topics": ["geohash for location indexing", "Redis geospatial queries", "WebSocket for real-time driver tracking", "matching service with proximity search", "event-driven architecture", "surge pricing calculation"]
+  },
+  {
+    "id": "sd-010",
+    "title": "Design a Push Notification System",
+    "description": "Design a push notification system sending via push, email, and SMS. Handle 100M notifications per day, support priority levels, ensure at-least-once delivery, and provide open-rate analytics.",
+    "difficulty": "medium",
+    "category": "Messaging",
+    "hints": ["How do you fan out to millions of users efficiently?", "What guarantees delivery reliability?", "How do you handle different provider failures (APNs, FCM)?"],
+    "expected_topics": ["message queue (Kafka)", "priority queues for critical notifications", "third-party provider abstraction layer", "retry with exponential backoff", "user notification preferences", "analytics event tracking"]
+  },
+  {
+    "id": "sd-011",
+    "title": "Design a Web Crawler",
+    "description": "Design a distributed web crawler to index the entire web. Discover URLs, download pages, parse links, and store content for a search engine. Handle billions of URLs, avoid duplicates, respect robots.txt, and be polite to servers.",
+    "difficulty": "hard",
+    "category": "Distributed Systems",
+    "hints": ["How do you manage the URL frontier efficiently?", "How do you detect duplicate content?", "How do you distribute crawling across many machines?"],
+    "expected_topics": ["URL frontier with priority queue", "distributed URL deduplication (Bloom filter)", "DNS caching", "robots.txt compliance", "politeness delay per domain", "content hash deduplication"]
+  },
+  {
+    "id": "sd-012",
+    "title": "Design a Payment System",
+    "description": "Design a payment processing system like Stripe. Handle credit card charges, support idempotent operations to avoid double-charging, process refunds, and ensure exactly-once transaction semantics. Handle 1M transactions per day with ACID guarantees.",
+    "difficulty": "hard",
+    "category": "Fintech",
+    "hints": ["How do you ensure exactly-once processing?", "Idempotency keys — why and how?", "How do you handle distributed transactions across services?"],
+    "expected_topics": ["idempotency keys", "ACID transactions", "distributed saga pattern", "double-entry ledger", "event sourcing for audit trail", "PCI compliance architecture"]
+  },
+  {
+    "id": "sd-013",
+    "title": "Design Instagram Photo Sharing",
+    "description": "Design a photo sharing social network like Instagram. Users upload photos, follow others, view a personalized feed, like and comment. Handle 500M DAU, 100M photo uploads per day, and feed load under 300ms.",
+    "difficulty": "medium",
+    "category": "Social Media",
+    "hints": ["How do you store and serve images efficiently?", "Feed generation: push or pull?", "How do you handle the N+1 problem in feed generation?"],
+    "expected_topics": ["CDN for image delivery", "image resizing pipeline", "feed ranking service", "Redis cache for hot feeds", "sharded SQL for user/follow data", "Cassandra for activity/timeline data"]
+  },
+  {
+    "id": "sd-014",
+    "title": "Design Apache Kafka",
+    "description": "Design a distributed message queue similar to Apache Kafka. Support high-throughput publish/subscribe, message persistence, consumer groups, replay from offset, and fault-tolerant delivery. Handle 1M messages/second with sub-100ms latency.",
+    "difficulty": "hard",
+    "category": "Distributed Systems",
+    "hints": ["How does Kafka achieve high throughput with sequential disk I/O?", "What is the role of consumer groups?", "How do you replicate partitions for fault tolerance?"],
+    "expected_topics": ["topic partitioning", "leader-follower replication", "consumer offset management", "sequential disk writes for throughput", "ZooKeeper for metadata", "at-least-once vs exactly-once semantics"]
+  },
+  {
+    "id": "sd-015",
+    "title": "Design a Distributed Cache",
+    "description": "Design a distributed caching system. Support common data structures, TTL-based expiration, LRU/LFU eviction policies, pub/sub, and both standalone and cluster modes.",
+    "difficulty": "medium",
+    "category": "Infrastructure",
+    "hints": ["How do you implement LRU eviction efficiently?", "How does Redis Cluster shard data across nodes?", "What are the persistence options (RDB vs AOF)?"],
+    "expected_topics": ["LRU cache implementation (hashmap + doubly linked list)", "consistent hashing for cluster", "single-threaded event loop model", "RDB snapshots vs AOF logging", "master-replica replication", "cluster failover mechanism"]
+  },
+  {
+    "id": "sd-016",
+    "title": "Design Google Maps",
+    "description": "Design a mapping and navigation service. Serve map tiles, calculate shortest routes, provide real-time traffic updates, support ETA calculation, and handle 1B requests per day globally.",
+    "difficulty": "hard",
+    "category": "Location-Based Services",
+    "hints": ["How are map tiles generated and cached?", "What graph algorithms are used for routing?", "How do you incorporate real-time traffic into routing?"],
+    "expected_topics": ["map tile serving with CDN", "graph representation of road network", "Dijkstra / A* for routing", "quadtree for spatial indexing", "real-time traffic ingestion", "ETA ML model"]
+  },
+  {
+    "id": "sd-017",
+    "title": "Design Amazon E-Commerce",
+    "description": "Design an e-commerce system like Amazon. Handle product catalog browsing, shopping cart, order placement, inventory management, and payment processing. Handle flash sales with 100K concurrent users adding the same item simultaneously.",
+    "difficulty": "hard",
+    "category": "E-Commerce",
+    "hints": ["How do you prevent overselling during flash sales?", "How do you keep cart data consistent across sessions?", "How do you handle the checkout → payment → inventory deduction flow?"],
+    "expected_topics": ["inventory reservation with distributed locks", "optimistic locking vs pessimistic locking", "cart stored in Redis", "order state machine", "Elasticsearch for product search", "event-driven inventory updates"]
+  },
+  {
+    "id": "sd-018",
+    "title": "Design a Metrics Monitoring System",
+    "description": "Design a time-series metrics collection and alerting system similar to Prometheus + Grafana. Support ingestion of millions of data points per second, store efficiently, query with aggregations, and trigger alerts when thresholds are breached.",
+    "difficulty": "medium",
+    "category": "Infrastructure",
+    "hints": ["What data model is optimal for time-series data?", "How do you downsample old metrics to save storage?", "How do you evaluate alert rules efficiently?"],
+    "expected_topics": ["time-series database (TSDB)", "pull vs push metric collection", "data downsampling / roll-up", "PromQL-like query language", "alerting rule evaluation", "Kafka for metric ingestion buffer"]
+  },
+  {
+    "id": "sd-019",
+    "title": "Design a Content Delivery Network",
+    "description": "Design a CDN from scratch. Cache static assets at edge locations, handle cache invalidation, support origin pull and push strategies, and serve 10TB of content per second globally.",
+    "difficulty": "hard",
+    "category": "Infrastructure",
+    "hints": ["How do you route users to the nearest edge node?", "How do you handle cache invalidation across all edge nodes?", "What happens on cache miss at the edge?"],
+    "expected_topics": ["anycast routing / DNS-based routing", "edge PoPs hierarchy", "cache hierarchy (L1/L2 edge, origin)", "cache-control headers", "push vs pull CDN models", "purge API for invalidation"]
+  },
+  {
+    "id": "sd-020",
+    "title": "Design a CI/CD Pipeline System",
+    "description": "Design a CI/CD pipeline system like GitHub Actions. Trigger builds on code push, run tests in isolated environments, deploy to staging and production, support rollback, and stream real-time build logs to developers.",
+    "difficulty": "medium",
+    "category": "DevOps",
+    "hints": ["How do you isolate build environments?", "How do you stream logs in real-time to the browser?", "How do you implement zero-downtime deployments?"],
+    "expected_topics": ["container-based build isolation", "job queue with priority", "WebSocket for log streaming", "artifact storage", "blue-green deployment", "canary releases"]
+  },
+  {
+    "id": "sd-021",
+    "title": "Design a Stock Trading Platform",
+    "description": "Design an online stock trading platform. Display real-time stock prices, support placing market/limit orders, match buy and sell orders via an order book, and handle trade settlement with sub-millisecond order matching at 1M orders per second.",
+    "difficulty": "hard",
+    "category": "Fintech",
+    "hints": ["How does an order book work?", "How do you achieve sub-millisecond matching latency?", "What guarantees do you need for trade settlement?"],
+    "expected_topics": ["order book with price-time priority", "in-memory matching engine", "event sourcing for order audit", "CQRS for read vs write separation", "market data feed distribution", "circuit breakers for risk management"]
+  },
+  {
+    "id": "sd-022",
+    "title": "Design a Hotel Booking System",
+    "description": "Design a hotel reservation system like Booking.com. Support searching hotels by location/date/guests, viewing availability, making reservations, and preventing double-booking. Handle peak traffic (10x normal) around holidays.",
+    "difficulty": "medium",
+    "category": "Booking Systems",
+    "hints": ["How do you handle concurrent reservations for the same room?", "How do you search by location efficiently?", "How do you cache availability data that changes frequently?"],
+    "expected_topics": ["inventory locking strategy", "optimistic concurrency control", "geospatial search for hotels", "read replicas for search", "availability cache with short TTL", "overbooking prevention"]
+  },
+  {
+    "id": "sd-023",
+    "title": "Design a Live Sports Scoreboard",
+    "description": "Design a real-time sports scoreboard. Millions of users see live score updates within 1 second, support multiple sports simultaneously, and handle traffic spikes during major events (World Cup finals with 50M concurrent users).",
+    "difficulty": "medium",
+    "category": "Real-Time Systems",
+    "hints": ["Push vs polling for score updates?", "How do you handle 50M concurrent WebSocket connections?", "How do you scale for a sudden 10x spike?"],
+    "expected_topics": ["WebSocket or SSE for push updates", "pub/sub for score event distribution", "Redis pub/sub", "auto-scaling groups", "CDN for static assets", "time-series DB for historical scores"]
+  },
+  {
+    "id": "sd-024",
+    "title": "Design an API Gateway",
+    "description": "Design an API gateway in front of microservices. Handle authentication, rate limiting, request routing, load balancing, SSL termination, and circuit breaking. Handle 1M requests per second with 99.99% availability.",
+    "difficulty": "medium",
+    "category": "Infrastructure",
+    "hints": ["How do you implement plugin-based middleware?", "How do you handle service discovery?", "How do circuit breakers prevent cascade failures?"],
+    "expected_topics": ["reverse proxy pattern", "JWT validation at gateway", "rate limiting per API key", "service registry integration", "circuit breaker pattern", "request tracing with correlation IDs"]
+  },
+  {
+    "id": "sd-025",
+    "title": "Design a Recommendation Engine",
+    "description": "Design a recommendation system like Amazon 'Customers also bought'. Generate personalized product recommendations for 100M users based on purchase history, browsing behavior, and similar user patterns. Update within 1 hour of new user activity.",
+    "difficulty": "hard",
+    "category": "Machine Learning Systems",
+    "hints": ["Collaborative filtering vs content-based filtering?", "How do you handle the cold-start problem for new users?", "How do you serve recommendations at low latency?"],
+    "expected_topics": ["collaborative filtering (user-based / item-based)", "matrix factorization", "feature store for user/item features", "offline batch training pipeline", "online feature computation", "A/B testing framework"]
+  }
+]

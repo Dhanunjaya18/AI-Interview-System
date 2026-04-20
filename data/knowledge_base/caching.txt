@@ -1,0 +1,107 @@
+SYSTEM DESIGN KNOWLEDGE BASE: CACHING STRATEGIES
+=================================================
+
+## Why Caching Matters
+
+A cache is a high-speed data storage layer that stores a subset of data, typically transient in nature, so that future requests for that data are served faster than accessing the primary storage.
+
+Rule of thumb: Caching is appropriate when:
+- Data is expensive to compute or fetch
+- Data is read much more often than it's written (high read-to-write ratio)
+- Data can tolerate some staleness (eventual consistency is acceptable)
+- Repeated requests ask for the same data (high hit rate expected)
+
+## Cache Layers in a System
+
+1. Client-side cache (browser): HTTP cache for static assets. Controlled via Cache-Control, ETag, Last-Modified headers. Zero server load for cached assets.
+
+2. CDN (Content Delivery Network): Edge caches static and semi-static content close to the user. Dramatically reduces latency and origin load for global systems.
+
+3. Application-level cache (Redis, Memcached): In-memory cache between application servers and the database. Caches computed results, query results, session data, frequently accessed objects.
+
+4. Database query cache: Built-in caching in some databases. Deprecated in MySQL 8.0 due to invalidation overhead. Generally better to cache at application level.
+
+5. CPU/OS cache: L1/L2/L3 processor caches and page cache. Automatic; relevant when designing for cache-friendly data structures (sequential memory access patterns).
+
+## Redis Deep Dive
+
+Redis (Remote Dictionary Server) is an in-memory data structure store, used as a cache, message broker, and database.
+
+Data structures supported:
+- String: Simple key-value, counters, binary data (up to 512MB)
+- Hash: Map of field-value pairs. Efficient for storing objects (user profiles, sessions).
+- List: Ordered collection of strings (insertion order). LPUSH/RPOP for queues. LRANGE for pagination.
+- Set: Unordered unique strings. SADD, SMEMBERS, SUNION, SINTER for set operations.
+- Sorted Set (ZSet): Set where each member has a score. ZADD, ZRANGE, ZRANGEBYSCORE. Perfect for leaderboards, rate limiting, priority queues.
+- Bitmap: Bit-level operations on strings. Efficient for large boolean arrays (e.g., DAU tracking).
+- HyperLogLog: Probabilistic cardinality estimation. ~12KB for counting billions of unique items with ~0.81% error.
+- Streams: Append-only log structure. Built-in consumer groups. Kafka-like functionality.
+
+Persistence options:
+- RDB (Redis Database): Point-in-time snapshots at configured intervals. Fast restart, but can lose recent data.
+- AOF (Append-Only File): Log every write operation. fsync every second (default) balances durability and performance.
+- RDB + AOF: Recommended for production. Use AOF for recovery with RDB for fast restarts.
+
+Redis Cluster: Horizontal sharding across 16,384 hash slots. Automatic data distribution and rebalancing. Requires at least 3 primary + 3 replica nodes.
+
+Sentinel: High availability without sharding. Monitors master and replicas. Automatic failover when master fails. Used when you need HA but dataset fits on one node.
+
+## Cache Eviction Policies
+
+LRU (Least Recently Used): Most common. Evicts the item that hasn't been accessed for the longest time. Assumption: recently accessed items are more likely to be accessed again.
+
+LFU (Least Frequently Used): Evicts the item with the lowest access frequency. Better for skewed access patterns where hot items should stay cached regardless of recency. Higher overhead to track frequency.
+
+FIFO (First In, First Out): Evicts the oldest item regardless of access pattern. Simple but often poor hit rate.
+
+Random: Evicts a random item. Surprisingly effective in practice with low overhead.
+
+ARC (Adaptive Replacement Cache): Combines LRU and LFU. Maintains two lists: recently used and frequently used. Self-tuning based on workload. Used in ZFS.
+
+Redis eviction policies (configured via maxmemory-policy):
+- noeviction: Return error when memory is full (safest)
+- allkeys-lru: LRU across all keys (most common for cache-only Redis)
+- volatile-lru: LRU only among keys with TTL set
+- allkeys-lfu: LFU across all keys
+- allkeys-random: Random eviction
+
+## Cache Invalidation Strategies
+
+Cache invalidation is "one of the two hard things in computer science."
+
+TTL (Time To Live): Simplest strategy. Set an expiry time on every cached item. Trade-off: stale data up to TTL duration. Appropriate for data that can tolerate some staleness.
+
+Event-driven invalidation: When data changes, explicitly delete or update the cache entry. Requires producers to notify cache layer on every write. More complex but keeps cache fresh.
+
+Write-through: Every write updates both cache and DB. Cache is always consistent. Higher write latency.
+
+Cache stampede (Thundering Herd) prevention:
+- Problem: Many requests miss cache simultaneously (after TTL expiry or cold start), all hitting DB at once.
+- Solution 1: Mutex lock — first request acquires a lock and populates cache; others wait.
+- Solution 2: Probabilistic early expiration — randomly recompute before TTL expires.
+- Solution 3: Background refresh — a background job refreshes the cache before TTL expires.
+
+## Distributed Cache Consistency
+
+Cache coherence problem: Multiple app servers have different versions of cached data.
+
+Solutions:
+1. Single shared cache (Redis cluster): All app servers read/write the same cache. Consistent but the cache becomes a bottleneck.
+2. Local cache + global invalidation: Each server has an in-process cache. On write, publish an invalidation event via pub/sub. Other servers evict that key. Fast reads, eventual consistency.
+3. Versioned keys: Include a version number in the cache key (e.g., user:123:v5). Atomic update: write new version, update the version pointer. Old version naturally expires.
+
+## CDN Caching
+
+CDNs serve content from edge nodes geographically close to users, dramatically reducing latency.
+
+Cache-Control headers:
+- Cache-Control: public, max-age=31536000: Cache this response for 1 year.
+- Cache-Control: private, max-age=0: Don't cache (user-specific data).
+- Cache-Control: no-cache: Must revalidate with origin on every request.
+- ETag: Fingerprint of the content. Client sends If-None-Match on subsequent requests. Server returns 304 Not Modified if unchanged.
+
+Cache busting: Use content-hash in filenames (bundle.a3b7f.js) for long max-age. Deploy new file at new URL. Old CDN entries naturally expire.
+
+CDN purge API: Explicitly invalidate cached items by URL or path pattern. Used after deploys or data changes. Propagation across all PoPs takes seconds to minutes.
+
+Origin shield: A mid-tier cache between the CDN edge and origin. Reduces origin load by consolidating cache misses from multiple edge nodes through one shield node.
